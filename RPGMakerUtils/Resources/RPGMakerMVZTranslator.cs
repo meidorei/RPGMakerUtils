@@ -647,163 +647,75 @@ namespace RPGMakerUtils.Resources
             }
         }
 
-        public bool TranslateAllGameData(IEnumerable<GameDataFile> gameDataFiles)
+        public string TranslateGameData(string filePath)
         {
-            bool isFailed = false;
-
-            foreach (var dataFile in gameDataFiles)
-            {
-                try
-                {
-                    if (dataFile.FilePath.EndsWith("json"))
-                    {
-                        string json = File.ReadAllText(dataFile.FilePath);
-                        var jsonRoot = JToken.Parse(json);
-
-                        if (dataFile.FileName == "System.json")
-                            //TranslateJsonWithBlackList(jsonRoot, BlackWhiteList.SystemBlackList, BlackWhiteList.SystemRegex);
-                            TranslateJsonWithWhiteList(jsonRoot, BlackWhiteList.SystemWhiteList);
-                        else if (dataFile.FileName.StartsWith("CommonEvents"))
-                            TranslateGameEvents(jsonRoot);
-                        else if (DataObjectFiles.Contains(dataFile.FileName))
-                            TranslateGameObjects(jsonRoot);
-                        else if (dataFile.FileName.StartsWith("Map") && dataFile.FileName.EndsWith(".json"))
-                            TranslateGameEvents(jsonRoot);
-                        else
-                            TranslateGameEvents(jsonRoot);
-
-                        string translatedJson = jsonRoot.ToString(Formatting.None);
-                        File.WriteAllText(dataFile.FilePath, translatedJson);
-                        dataFile.IsDone = true;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine("#### Translation Error: " + Environment.NewLine + ex.Message);
-                    isFailed = false;
-                }
-            }
-            return !isFailed;
+            string name = Path.GetFileName(filePath);
+            var json = JToken.Parse(File.ReadAllText(filePath));
+            if (name == "System.json") TranslateJsonWithWhiteList(json, BlackWhiteList.SystemWhiteList);
+            else if (DataObjectFiles.Contains(name)) TranslateGameObjects(json);
+            else TranslateGameEvents(json);
+            return json.ToString(Formatting.None);
         }
 
-        public bool TranslatePluginsJs(string pluginsJsPath)
+        internal void TranslatePluginParameters(JArray jsonRoot)
         {
-            // Thanks @Yricky
-            string content = File.ReadAllText(pluginsJsPath);
-
-            // 提取 $plugins array
-            int startIndex = content.IndexOf("var $plugins =");
-            if (startIndex == -1)
-                return false;
-
-            // 找到 = 后的第一个 [ 和匹配的 ]
-            int arrayStart = content.IndexOf('[', startIndex);
-            if (arrayStart == -1)
-                return false;
-
-            // 手动匹配括号层级，找到对应的 ]
-            int bracketCount = 0;
-            int arrayEnd = -1;
-            for (int i = arrayStart; i < content.Length; i++)
+            foreach (var pluginToken in jsonRoot.Children())
             {
-                if (content[i] == '[') bracketCount++;
-                else if (content[i] == ']') bracketCount--;
+                if (pluginToken.Type != JTokenType.Object)
+                    continue;
 
-                if (bracketCount == 0)
+                var pluginJObject = pluginToken as JObject;
+
+                if (pluginJObject.ContainsKey("name") && BlackWhiteList.PluginsJsWhiteList.ContainsKey(pluginJObject["name"].ToString()))
                 {
-                    arrayEnd = i;
-                    break;
-                }
-            }
-
-            if (arrayEnd == -1)
-                return false;
-
-            // === Step 5: 提取数组字符串并解析 ===
-            string arrayString = content.Substring(arrayStart, arrayEnd - arrayStart + 1);
-
-            try
-            {
-                JArray jsonRoot = JArray.Parse(arrayString);
-
-                if (jsonRoot == null || jsonRoot.Count == 0)
-                    return false;
-
-                foreach (var pluginToken in jsonRoot.Children())
-                {
-                    if (pluginToken.Type != JTokenType.Object)
+                    var parameters = pluginJObject["parameters"];
+                    if (parameters.Type != JTokenType.Object)
                         continue;
 
-                    var pluginJObject = pluginToken as JObject;
+                    JObject parametersJObject = parameters as JObject;
 
-                    if (pluginJObject.ContainsKey("name") && BlackWhiteList.PluginsJsWhiteList.ContainsKey(pluginJObject["name"].ToString()))
+                    foreach (TranslateTarget target in BlackWhiteList.PluginsJsWhiteList[pluginJObject["name"].ToString()])
                     {
-                        var parameters = pluginJObject["parameters"];
-                        if (parameters.Type != JTokenType.Object)
-                            continue;
-
-                        JObject parametersJObject = parameters as JObject;
-
-                        foreach (TranslateTarget target in BlackWhiteList.PluginsJsWhiteList[pluginJObject["name"].ToString()])
+                        if (target.TokenType == JTokenType.String)
                         {
-                            if (target.TokenType == JTokenType.String)
+                            if (parametersJObject.ContainsKey(target.Name))
+                                TranslateJsonWithWhiteList(parametersJObject[target.Name], new string[] { target.Name }, true);
+                        }
+                        // If the target is an array, check if it has sub-targets
+                        // and the parameters are in a string of JArray
+                        else if (target.TokenType == JTokenType.Array && target.SubTargets != null)
+                        {
+                            if (!parametersJObject.ContainsKey(target.Name))
+                                continue;
+
+                            try
                             {
-                                if (parametersJObject.ContainsKey(target.Name))
-                                    TranslateJsonWithWhiteList(parametersJObject[target.Name], new string[] { target.Name }, true);
+                                JArray targetJArray = JArray.Parse(parametersJObject[target.Name].ToString());
+                                for (int i = 0; i < targetJArray.Count; i++)
+                                {
+                                    JObject item = JObject.Parse(targetJArray[i].ToString());
+                                    TranslateJsonWithWhiteList(item, target.SubTargets);
+                                    targetJArray[i] = item.ToString(Formatting.None);
+                                }
+
+                                parametersJObject[target.Name] = targetJArray.ToString(Formatting.None);
                             }
-                            // If the target is an array, check if it has sub-targets
-                            // and the parameters are in a string of JArray
-                            else if (target.TokenType == JTokenType.Array && target.SubTargets != null)
+                            catch (Exception)
                             {
-                                if (!parametersJObject.ContainsKey(target.Name))
-                                    continue;
-
-                                try
-                                {
-                                    JArray targetJArray = JArray.Parse(parametersJObject[target.Name].ToString());
-                                    for (int i = 0; i < targetJArray.Count; i++)
-                                    {
-                                        JObject item = JObject.Parse(targetJArray[i].ToString());
-                                        TranslateJsonWithWhiteList(item, target.SubTargets);
-                                        targetJArray[i] = item.ToString(Formatting.None);
-                                    }
-
-                                    parametersJObject[target.Name] = targetJArray.ToString(Formatting.None);
-                                }
-                                catch (Exception)
-                                {
-                                    continue;
-                                }
+                                continue;
                             }
                         }
                     }
-                    else if (UnsafeMode)
-                    {
-                        // Do not translate the name of the plugin
-                        if (pluginJObject.ContainsKey("description"))
-                            TranslateExactJTokenRecursively(pluginJObject["description"], tryParseJson: true);
-                        if (pluginJObject.ContainsKey("parameters"))
-                            TranslateExactJTokenRecursively(pluginJObject["parameters"], tryParseJson: true);
-                    }
                 }
-
-                // Replace the original JSON string with the modified one
-                string modifiedJsonString = jsonRoot.ToString(Formatting.None);
-
-                string newContent = content.Substring(0, arrayStart) +
-                                    modifiedJsonString +
-                                    content.Substring(arrayEnd + 1);
-
-                // === Step 8: 写回文件 ===
-                File.WriteAllText(pluginsJsPath, newContent);
+                else if (UnsafeMode)
+                {
+                    // Do not translate the name of the plugin
+                    if (pluginJObject.ContainsKey("description"))
+                        TranslateExactJTokenRecursively(pluginJObject["description"], tryParseJson: true);
+                    if (pluginJObject.ContainsKey("parameters"))
+                        TranslateExactJTokenRecursively(pluginJObject["parameters"], tryParseJson: true);
+                }
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine("#### Translation Error: " + Environment.NewLine + ex.Message);
-                return false;
-            }
-
-            return true;
         }
     }
 }

@@ -19,7 +19,7 @@ namespace RPGMakerUtils.ViewModels
     {
         public ObservableCollection<PasswordDialog> PasswordDialogs { get; private set; } = new ObservableCollection<PasswordDialog>();
 
-        private PasswordDialog _selectedPasswordDialog = new PasswordDialog();
+        private PasswordDialog _selectedPasswordDialog;
 
         public PasswordDialog SelectedPasswordDialog
         {
@@ -39,13 +39,13 @@ namespace RPGMakerUtils.ViewModels
         {
             SearchPasswordCommand = new AsyncRelayCommand(SearchPassword, CanSearchPassword);
             CopySelectedCommand = new RelayCommand(CopySelected, CanCopySelected);
-            WeakReferenceMessenger.Default.Register<ProgramRunningMessage>(this, (r, m) =>
-            {
-                IsRunning = m.Value;
-                SearchPasswordCommand.NotifyCanExecuteChanged();
-            });
             WeakReferenceMessenger.Default.Register<GameInfoUpdatedMessage>(this, (r, m) =>
             {
+                if (!string.Equals(GamePath, m.Value.GamePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    PasswordDialogs.Clear();
+                    SelectedPasswordDialog = null;
+                }
                 GamePath = m.Value.GamePath;
                 GameVersion = m.Value.GameVersion;
                 UpdateGameDataFiles();
@@ -53,9 +53,12 @@ namespace RPGMakerUtils.ViewModels
             });
         }
 
-        public async Task SearchPassword()
+        protected override void RefreshCommands() => SearchPasswordCommand.NotifyCanExecuteChanged();
+
+        public Task SearchPassword() => RunExclusiveAsync(SearchAsync);
+
+        private async Task SearchAsync()
         {
-            WeakReferenceMessenger.Default.Send(new ProgramRunningMessage(true));
 
             PasswordDialogs.Clear();
             IEnumerable<PasswordDialog> newPasswordDialogs = await Task.Run(() =>
@@ -72,8 +75,6 @@ namespace RPGMakerUtils.ViewModels
                 MessageBoxButton.OK,
                 MessageBoxImage.Information
             );
-
-            WeakReferenceMessenger.Default.Send(new ProgramRunningMessage(false));
         }
 
         public bool CanSearchPassword() => GameDataFiles.Count() != 0 && !IsRunning;

@@ -14,9 +14,9 @@ namespace RPGMakerUtils.Converters
             if (value is string filePath)
             {
                 if (System.IO.File.Exists(filePath))
-                    return "[已存在]";
+                    return "已存在";
             }
-            return string.Empty;
+            return "未找到";
         }
         public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
         {

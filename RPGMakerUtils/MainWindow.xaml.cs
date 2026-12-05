@@ -20,6 +20,8 @@ namespace RPGMakerUtils
         public MainWindow()
         {
             InitializeComponent();
+            Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+            Height = Math.Min(Height, SystemParameters.WorkArea.Height);
             _viewModel = (MainViewModel)DataContext;
             this.Loaded += MainWindow_Loaded;
         }
@@ -28,58 +30,27 @@ namespace RPGMakerUtils
         {
             if (!string.IsNullOrEmpty(App.StartupDropPath))
             {
-                FileIOUtils.HandleDropPath(App.StartupDropPath, App.StartupJsonSupport);
+                ImportDroppedPath(App.StartupDropPath, App.StartupJsonSupport);
             }
         }
 
-
-        #region Windows Drag Drop
-        private void Window_DragEnter(object sender, DragEventArgs e)
+        internal void ImportDroppedPath(string path, bool jsonSupport)
         {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-            {
-                string[] files = (string[])e.Data.GetData(  DataFormats.FileDrop);
-                if (!_viewModel.IsRunning && files != null && files.Length > 0)
-                {
-                    string extension = Path.GetExtension(files[0])?.ToLower();
-                    if (extension == ".exe" || extension == ".json" || extension == ".txt")
-                    {
-                        e.Effects = DragDropEffects.Copy;
-                        e.Handled = true;
-                        return;
-                    }
-                }
-            }
-
-            e.Effects = DragDropEffects.None;
-            e.Handled = true;
+            if (!_viewModel.IsRunning) FileIOUtils.HandleDropPath(path, jsonSupport);
         }
 
         private void Window_DragOver(object sender, DragEventArgs e)
         {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
+            var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            bool accepted = false;
+            if (!_viewModel.IsRunning && files != null && files.Length > 0)
             {
-                string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-                if (!_viewModel.IsRunning && files != null && files.Length > 0)
-                {
-                    if (File.GetAttributes(files[0]).HasFlag(FileAttributes.Directory))
-                    {
-                        e.Effects = DragDropEffects.Copy;
-                        e.Handled = true;
-                        return;
-                    }
-
-                    string extension = Path.GetExtension(files[0])?.ToLower();
-                    if (extension == ".exe" || extension == ".json")
-                    {
-                        e.Effects = DragDropEffects.Copy;
-                        e.Handled = true;
-                        return;
-                    }
-                }
+                string path = files[0];
+                string extension = Path.GetExtension(path);
+                accepted = Directory.Exists(path) || string.Equals(extension, ".exe", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(extension, ".json", StringComparison.OrdinalIgnoreCase);
             }
-
-            e.Effects = DragDropEffects.None;
+            e.Effects = accepted ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         }
 
@@ -88,14 +59,13 @@ namespace RPGMakerUtils
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 string[] droppedPaths = (string[])e.Data.GetData(DataFormats.FileDrop);
-                if (!_viewModel.IsRunning && droppedPaths != null && droppedPaths.Length > 0)
+                if (droppedPaths != null && droppedPaths.Length > 0)
                 {
                     string path = droppedPaths[0];
-                    FileIOUtils.HandleDropPath(path, jsonSupport: true);
+                    ImportDroppedPath(path, jsonSupport: true);
                 }
             }
             e.Handled = true;
         }
-        #endregion
     }
 }

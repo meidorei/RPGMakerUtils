@@ -18,8 +18,6 @@ namespace RPGMakerUtils.ViewModels
     {
         public MainViewModel()
         {
-            GamePath = "请导入游戏目录或程序";
-
             WeakReferenceMessenger.Default.Register<GameInfoUpdatedMessage>(this, (r, m) =>
             {
                 GamePath = m.Value.GamePath;

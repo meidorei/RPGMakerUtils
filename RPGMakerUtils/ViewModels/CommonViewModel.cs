@@ -1,7 +1,8 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using Microsoft.Win32;
+using RPGMakerUtils.Resources;
+using System.Threading;
 using PropertyChanged;
 using RPGMakerUtils.Messages;
 using RPGMakerUtils.Models;
@@ -25,6 +26,11 @@ namespace RPGMakerUtils.ViewModels
         public CommonViewModel()
         {
             HyperlinkCommand = new RelayCommand<string>(OpenLink);
+            WeakReferenceMessenger.Default.Register<ProgramRunningMessage>(this, (r, m) =>
+            {
+                OnPropertyChanged(nameof(IsRunning));
+                RefreshCommands();
+            });
         }
 
         public string GamePath { get; set; } = string.Empty;
@@ -86,7 +92,57 @@ namespace RPGMakerUtils.ViewModels
 
         public RPGMakerVersion GameVersion { get; set; } = RPGMakerVersion.Unknown;
 
-        public bool IsRunning { get; set; } = false;
+        private static int running;
+        public bool IsRunning => Volatile.Read(ref running) != 0;
+
+        protected string AssetFile(string relative) => string.IsNullOrEmpty(GameWwwPath) ? string.Empty : Path.Combine(GameWwwPath, relative);
+        public string GamePluginsJsPath => AssetFile(GameBackupLayout.Plugins);
+        public string GameDataBackupZipPath => AssetFile("data.zip");
+
+        protected virtual void RefreshCommands() { }
+
+        protected async Task RunExclusiveAsync(Func<Task> action)
+        {
+            if (Interlocked.CompareExchange(ref running, 1, 0) != 0) return;
+            try
+            {
+                WeakReferenceMessenger.Default.Send(new ProgramRunningMessage(true));
+                await action();
+            }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "操作失败", MessageBoxButton.OK, MessageBoxImage.Error); }
+            finally
+            {
+                Interlocked.Exchange(ref running, 0);
+                WeakReferenceMessenger.Default.Send(new ProgramRunningMessage(false));
+            }
+        }
+
+        protected Task RunFileOperationAsync(Func<GameOperationResult> action, Action<bool> finished = null)
+        {
+            return RunExclusiveAsync(async () =>
+            {
+                bool complete = false;
+                try
+                {
+                    var result = await Task.Run(action);
+                    complete = result.Complete;
+                    MessageBox.Show(result.Message, complete ? "操作完成" : "部分还原", MessageBoxButton.OK,
+                        complete ? MessageBoxImage.Information : MessageBoxImage.Warning);
+                }
+                finally { finished?.Invoke(complete); }
+            });
+        }
+
+        protected Task RestoreFilesAsync(GameFeature feature, Action<bool> finished = null)
+        {
+            string root = GameWwwPath;
+            return RunFileOperationAsync(() => new GameFileTransaction(root, feature).Restore(), finished);
+        }
+
+        protected bool CanChange(GameFeature feature, bool restore = false)
+        {
+            return !IsRunning && GameFileTransaction.Available(GameWwwPath, feature, restore);
+        }
 
         public void UpdateGameDataFiles()
         {

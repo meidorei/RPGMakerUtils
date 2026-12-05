@@ -17,20 +17,16 @@ namespace RPGMakerUtils.ViewModels
 {
     internal class ImportViewModel: CommonViewModel
     {
-        public RelayCommand ImportGameCommand => new RelayCommand(ImportGame, CanImport);
+        public RelayCommand ImportGameCommand { get; }
 
-        public RelayCommand ImportTranslateJsonCommand => new RelayCommand(ImportTranslateJson, CanImport);
+        public RelayCommand ImportTranslateJsonCommand { get; }
 
         public string TranslateJsonPath { get; set; } = string.Empty;
 
         public ImportViewModel()
         {
-            WeakReferenceMessenger.Default.Register<ProgramRunningMessage>(this, (r, m) =>
-            {
-                IsRunning = m.Value;
-                ImportGameCommand.NotifyCanExecuteChanged();
-                ImportTranslateJsonCommand.NotifyCanExecuteChanged();
-            });
+            ImportGameCommand = new RelayCommand(ImportGame, CanImport);
+            ImportTranslateJsonCommand = new RelayCommand(ImportTranslateJson, CanImport);
             WeakReferenceMessenger.Default.Register<GameInfoUpdatedMessage>(this, (r, m) =>
             {
                 GamePath = m.Value.GamePath;
@@ -39,10 +35,16 @@ namespace RPGMakerUtils.ViewModels
             WeakReferenceMessenger.Default.Register<TranslateJsonUpdatedMessage>(this, (r, m) => TranslateJsonPath = m.Value);
         }
 
+        protected override void RefreshCommands()
+        {
+            ImportGameCommand.NotifyCanExecuteChanged();
+            ImportTranslateJsonCommand.NotifyCanExecuteChanged();
+        }
+
         private void ImportGame()
         {
             var filePath = SelectFile("可执行文件 (*.exe)|*.exe", "请选择游戏 Game.exe");
-            if (string.IsNullOrWhiteSpace(filePath))
+            if (IsRunning || string.IsNullOrWhiteSpace(filePath))
                 return; // Cancelled
 
             if (Path.GetFileNameWithoutExtension(filePath) != "Game")
@@ -56,7 +58,7 @@ namespace RPGMakerUtils.ViewModels
         private void ImportTranslateJson()
         {
             var filePath = SelectFile("JSON 文件 (*.json)|*.json", "请选择翻译文件");
-            if (string.IsNullOrWhiteSpace(filePath))
+            if (IsRunning || string.IsNullOrWhiteSpace(filePath))
                 return; // Cancelled
             FileIOUtils.LoadTranslatePathAndSendMessage(filePath);
         }

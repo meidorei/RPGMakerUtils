@@ -1,171 +1,106 @@
 ﻿using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using RPGMakerUtils.Messages;
-using RPGMakerUtils.Models;
 using RPGMakerUtils.Resources;
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
-using System.Windows;
 
 namespace RPGMakerUtils.ViewModels
 {
     internal class AddCheatViewModel : CommonViewModel
     {
-        public IAsyncRelayCommand AddCheatCommand { get; }
+        private CheatMovementSpeed movementSpeed;
+        private double selectedMovementSpeed = CheatMovementSpeed.SuggestedSpeed;
 
+        public IAsyncRelayCommand AddCheatCommand { get; }
         public IAsyncRelayCommand RestoreCommand { get; }
+        public IAsyncRelayCommand ApplyMovementSpeedCommand { get; }
+        public IAsyncRelayCommand ReleaseMovementSpeedCommand { get; }
+        public string GameMainJsPath => AssetFile(GameBackupLayout.Main);
+        public string GameMainJsBackupPath => AssetFile(GameBackupLayout.Main + ".zip");
+        public string MovementSpeedStatus { get; private set; } = "请先导入 MV 或 MZ 游戏。";
+        public bool CanSelectMovementSpeed => movementSpeed != null && !IsRunning;
+
+        public double SelectedMovementSpeed
+        {
+            get => selectedMovementSpeed;
+            set
+            {
+                if (SetProperty(ref selectedMovementSpeed, value))
+                    ApplyMovementSpeedCommand.NotifyCanExecuteChanged();
+            }
+        }
 
         public AddCheatViewModel()
         {
-            AddCheatCommand = new AsyncRelayCommand(AddCheatAsync, CanAddCheat);
-            RestoreCommand = new AsyncRelayCommand(RestoreAsync, CanRestore);
-
+            AddCheatCommand = new AsyncRelayCommand(AddCheatAsync, () => File.Exists(GameMainJsPath) && CanChange(GameFeature.Cheat));
+            RestoreCommand = new AsyncRelayCommand(() => RestoreFilesAsync(GameFeature.Cheat, _ => ReloadMovementSpeed()), () => CanChange(GameFeature.Cheat, true));
+            ApplyMovementSpeedCommand = new AsyncRelayCommand(() => SaveMovementSpeedAsync(SelectedMovementSpeed),
+                () => CanSelectMovementSpeed && (!movementSpeed.IsFixed || movementSpeed.Speed != SelectedMovementSpeed));
+            ReleaseMovementSpeedCommand = new AsyncRelayCommand(() => SaveMovementSpeedAsync(null),
+                () => CanSelectMovementSpeed && movementSpeed.IsFixed);
             WeakReferenceMessenger.Default.Register<GameInfoUpdatedMessage>(this, (r, m) =>
             {
                 GamePath = m.Value.GamePath;
                 GameVersion = m.Value.GameVersion;
-                AddCheatCommand.NotifyCanExecuteChanged();
-                RestoreCommand.NotifyCanExecuteChanged();
-                OnPropertyChanged(nameof(GameJsPath));
-                OnPropertyChanged(nameof(GameMainJsPath));
-                OnPropertyChanged(nameof(GameMainJsBackupPath));
+                ReloadMovementSpeed();
+                RefreshCommands();
             });
-            WeakReferenceMessenger.Default.Register<ProgramRunningMessage>(this, (r, m) =>
-            {
-                IsRunning = m.Value;
-                AddCheatCommand.NotifyCanExecuteChanged();
-                RestoreCommand.NotifyCanExecuteChanged();
-                OnPropertyChanged(nameof(GameMainJsBackupPath));
-            });
-
         }
 
-        private async Task AddCheatAsync()
+        private void ReloadMovementSpeed()
         {
-            if (!CanAddCheat())
-            {
-                MessageBox.Show("无法添加作弊，可能是因为游戏目录无效或已经添加过作弊", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
-            }
-
-            WeakReferenceMessenger.Default.Send(new ProgramRunningMessage(true));
-
-            await Task.Run(async () =>
-            {
-                await Utils.CreateZipFromFileAsync(GameMainJsPath, GameMainJsBackupPath);
-                switch (GameVersion)
-                {
-                    case RPGMakerVersion.MV:
-                        if (await Utils.ExtractEmbeddedZipAsync("RPGMakerUtils.Resources.rpg_mv_cheat.zip", GameWwwPath))
-                            MessageBox.Show("添加作弊成功", "成功", MessageBoxButton.OK, MessageBoxImage.Information);
-                        else
-                            MessageBox.Show("添加作弊失败", "失败", MessageBoxButton.OK, MessageBoxImage.Error);
-                        break;
-                    case RPGMakerVersion.MZ:
-                        if (await Utils.ExtractEmbeddedZipAsync("RPGMakerUtils.Resources.rpg_mz_cheat.zip", GameWwwPath))
-                            MessageBox.Show("添加作弊成功", "成功", MessageBoxButton.OK, MessageBoxImage.Information);
-                        else
-                            MessageBox.Show("添加作弊失败", "失败", MessageBoxButton.OK, MessageBoxImage.Error);
-                        break;
-                    default:
-                        break;
-                }
-            });
-
-            WeakReferenceMessenger.Default.Send(new ProgramRunningMessage(false));
-        }
-
-
-        private bool CanAddCheat() =>
-            Directory.Exists(GameJsPath) &&
-                !File.Exists(GameMainJsBackupPath) &&
-                    !IsRunning;
-
-        public string GameMainJsPath
-        {
-            get
-            {
-                if (string.IsNullOrWhiteSpace(GamePath))
-                    return string.Empty;
-                switch (GameVersion)
-                {
-                    case RPGMakerVersion.MV:
-                    case RPGMakerVersion.MZ:
-                        return Path.Combine(GameJsPath, "main.js");
-                    default:
-                        return string.Empty;
-                }
-            }
-        }
-
-        public string GameMainJsBackupPath
-        {
-            get
-            {
-                if (string.IsNullOrWhiteSpace(GamePath))
-                    return string.Empty;
-                switch (GameVersion)
-                {
-                    case RPGMakerVersion.MV:
-                    case RPGMakerVersion.MZ:
-                        return GameMainJsPath + ".zip";
-                    default:
-                        return string.Empty;
-                }
-            }
-        }
-
-        private async Task RestoreAsync()
-        {
-            if (!File.Exists(GameMainJsBackupPath))
-            {
-                MessageBox.Show("没有找到备份文件，无法恢复", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
-            }
-
-            WeakReferenceMessenger.Default.Send(new ProgramRunningMessage(true));
-
-            await Task.Run(async () =>
+            movementSpeed = null;
+            if (string.IsNullOrEmpty(GameWwwPath))
+                MovementSpeedStatus = "请先导入 MV 或 MZ 游戏。";
+            else
             {
                 try
                 {
-                    await Utils.ExtractZipAsync(GameMainJsBackupPath, Path.GetDirectoryName(GameMainJsPath), true);
-
-                    // Also Remove cheat cheat-settings folder and cheat-version-description.json
-                    string versionJsonPath = Path.Combine(GameWwwPath, "cheat-version-description.json");
-                    string cheatFolderPath = Path.Combine(GameWwwPath, "cheat");
-                    string cheatSettingsFolderPath = Path.Combine(GameWwwPath, "cheat-settings");
-
-                    if (GameVersion == RPGMakerVersion.MZ)
-                    {
-                        // In MZ, www/cheat-settings
-                        cheatSettingsFolderPath = Path.Combine(GamePath, "www", "cheat-settings");
-                    }
-
-                    if (File.Exists(versionJsonPath))
-                        File.Delete(versionJsonPath);
-                    if (Directory.Exists(cheatFolderPath))
-                        Directory.Delete(cheatFolderPath, true);
-                    if (Directory.Exists(cheatSettingsFolderPath))
-                        Directory.Delete(cheatSettingsFolderPath, true);
-                    File.Delete(GameMainJsBackupPath);
-
-                    MessageBox.Show("恢复成功", "成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                    movementSpeed = CheatMovementSpeed.Load(GameWwwPath, GameVersion);
+                    if (movementSpeed == null)
+                        MovementSpeedStatus = "先点击下方的“安装作弊菜单”，即可设置移速。";
+                    else if (movementSpeed.IsFixed)
+                        MovementSpeedStatus = $"已固定为 {movementSpeed.Speed:0.##} 档。";
+                    else
+                        MovementSpeedStatus = "当前未固定，移速由存档或剧情决定。";
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    MessageBox.Show("恢复失败：" + ex.Message, "失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MovementSpeedStatus = ex.Message + " 处理后可重新导入游戏。";
                 }
-            });
-            WeakReferenceMessenger.Default.Send(new ProgramRunningMessage(false));
+            }
+            double speed = movementSpeed?.Speed ?? CheatMovementSpeed.SuggestedSpeed;
+            SelectedMovementSpeed = Math.Max(1, Math.Min(10, Math.Round(speed * 2, MidpointRounding.AwayFromZero) / 2));
         }
 
-        private bool CanRestore() =>
-            File.Exists(GameMainJsBackupPath) &&
-                !IsRunning;
+        protected override void RefreshCommands()
+        {
+            AddCheatCommand.NotifyCanExecuteChanged();
+            RestoreCommand.NotifyCanExecuteChanged();
+            ApplyMovementSpeedCommand.NotifyCanExecuteChanged();
+            ReleaseMovementSpeedCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(CanSelectMovementSpeed));
+            OnPropertyChanged(nameof(GameMainJsBackupPath));
+        }
+
+        private Task SaveMovementSpeedAsync(double? speed)
+        {
+            string root = GameWwwPath;
+            var version = GameVersion;
+            return RunExclusiveAsync(async () =>
+            {
+                try { await Task.Run(() => CheatMovementSpeed.Set(root, version, speed)); }
+                finally { ReloadMovementSpeed(); }
+            });
+        }
+
+        private Task AddCheatAsync()
+        {
+            string root = GameWwwPath;
+            var version = GameVersion;
+            return RunFileOperationAsync(() => GameModifications.AddCheat(root, version), _ => ReloadMovementSpeed());
+        }
     }
 }

@@ -1,95 +1,157 @@
 ﻿<Window x:Class="RPGMakerUtils.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:RPGMakerUtils"
-        xmlns:conv="clr-namespace:RPGMakerUtils.Converters"
         xmlns:vm="clr-namespace:RPGMakerUtils.ViewModels"
         xmlns:v="clr-namespace:RPGMakerUtils.Views"
-        mc:Ignorable="d"
-        FontSize="15" FontFamily="Microsoft YaHei"
-        Title="RPG Maker MV MZ 辅助软件 v2.3.5"
-        DragEnter="Window_DragEnter" DragOver="Window_DragOver" Drop="Window_Drop"
-        AllowDrop="True"
-        MinHeight="450" MinWidth="600" Height="450" Width="650">
+        xmlns:conv="clr-namespace:RPGMakerUtils.Converters"
+        Title="{Binding Source={StaticResource DisplayVersion}, StringFormat='RPG Maker MV MZ 辅助软件 v{0}'}" Icon="favicon.ico"
+        FontFamily="Microsoft YaHei UI, Segoe UI" FontSize="14" Foreground="{StaticResource InkBrush}"
+        Background="{StaticResource CanvasBrush}" UseLayoutRounding="True"
+        WindowStartupLocation="CenterScreen" Width="960" Height="640" MinWidth="600" MinHeight="450"
+        AllowDrop="True" DragEnter="Window_DragOver" DragOver="Window_DragOver" Drop="Window_Drop">
+    <Window.DataContext><vm:MainViewModel/></Window.DataContext>
     <Window.Resources>
-        <conv:RPGMakerVersionConverter x:Key="RPGMakerVersionConverter"/>
+        <conv:RPGMakerVersionConverter x:Key="EngineName"/>
+        <Style x:Key="NavigationItem" TargetType="TabItem">
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="ItemChrome" Background="Transparent" BorderThickness="1" BorderBrush="Transparent"
+                                CornerRadius="6" Padding="11,6" Margin="0,1" MinHeight="35">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path x:Name="NavIcon" Style="{StaticResource LineIcon}" Data="{TemplateBinding Tag}" Width="16" Height="16"
+                                      Stroke="#DBDDEB" VerticalAlignment="Center"/>
+                                <ContentPresenter x:Name="NavLabel" ContentSource="Header" Margin="11,0,0,0" RecognizesAccessKey="True"
+                                                  TextElement.Foreground="#DBDDEB" TextElement.FontWeight="Normal"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ItemChrome" Property="Background" Value="#33364F"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemChrome" Property="Background" Value="#514981"/>
+                                <Setter TargetName="NavIcon" Property="Stroke" Value="White"/>
+                                <Setter TargetName="NavLabel" Property="TextElement.Foreground" Value="White"/>
+                                <Setter TargetName="NavLabel" Property="TextElement.FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ItemChrome" Property="BorderBrush" Value="#D8D3FF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
-    <Window.DataContext>
-        <vm:MainViewModel/>
-    </Window.DataContext>
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" Padding="5,2">
-            <Run Text="版本：" FontWeight="Bold"/>
-            <Run Text="{Binding GameVersion, Converter={StaticResource RPGMakerVersionConverter}}"/>
-            <Run Text=" 路径：" FontWeight="Bold"/>
-            <Run Text="{Binding GamePath}"/>
-        </TextBlock>
-
-        <TabControl Grid.Row="1">
-            <TabItem Header="导入">
+        <TabControl x:Name="PageTabs" TabStripPlacement="Left" ItemContainerStyle="{StaticResource NavigationItem}"
+                    Background="{StaticResource CanvasBrush}" Foreground="{StaticResource InkBrush}" BorderThickness="0">
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="162" Background="{StaticResource SidebarBrush}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Top" Margin="16,19,10,15" Orientation="Horizontal">
+                                    <Image Source="{StaticResource AppMark}" Width="31" Height="31" Margin="0,0,9,0"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="RPG Maker" FontFamily="Segoe UI" FontWeight="SemiBold"
+                                                   Foreground="White" FontSize="17"/>
+                                        <TextBlock Text="MV / MZ 工具箱" Foreground="#BFC3DB" FontSize="11"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                              Margin="9,0,9,7" Focusable="False">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
+                        <Grid Grid.Column="1" Background="{TemplateBinding Background}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border Background="White" BorderThickness="0,0,0,1" BorderBrush="{StaticResource LineBrush}"
+                                    Padding="22,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <Path Data="{StaticResource IconFolder}" Style="{StaticResource LineIcon}" Width="15" Height="15"/>
+                                        <TextBlock Text="当前游戏" Margin="7,0,0,0" FontSize="12" Foreground="{StaticResource MutedBrush}"/>
+                                    </StackPanel>
+                                    <Grid Grid.Column="1" Margin="0,0,7,0" VerticalAlignment="Center" ToolTip="{Binding GamePath}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MaxWidth="160"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="GameName" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
+                                                   Text="{Binding GamePath, Converter={StaticResource FileName}, ConverterParameter=尚未导入}"/>
+                                        <TextBlock x:Name="GameLocation" Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center"
+                                                   Text="{Binding GamePath}" Style="{StaticResource FileValue}"/>
+                                    </Grid>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock x:Name="BusyState" Visibility="Collapsed" Text="正在处理…" Margin="0,0,8,0"
+                                                   FontSize="12" Foreground="{StaticResource AccentBrush}"/>
+                                        <Border x:Name="EngineBadge" Background="#E7F3EE" CornerRadius="4" Padding="7,1">
+                                            <TextBlock Text="{Binding GameVersion, Converter={StaticResource EngineName}}"
+                                                       Foreground="#226A53" FontFamily="Segoe UI" FontWeight="SemiBold"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <StackPanel Grid.Row="1" Margin="24,16,24,13">
+                                <TextBlock Text="{Binding SelectedItem.Header, RelativeSource={RelativeSource TemplatedParent}}"
+                                           FontSize="26" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding SelectedItem.ToolTip, RelativeSource={RelativeSource TemplatedParent}}"
+                                           Margin="0,4,0,0" Style="{StaticResource Hint}"/>
+                            </StackPanel>
+                            <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="2" Margin="24,0,24,18"
+                                              ContentSource="SelectedContent" KeyboardNavigation.TabIndex="2"/>
+                        </Grid>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding GameVersion}" Value="Unknown">
+                            <Setter TargetName="EngineBadge" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="GameName" Property="FontWeight" Value="Normal"/>
+                            <Setter TargetName="GameName" Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                            <Setter TargetName="GameLocation" Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                            <Setter TargetName="BusyState" Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </TabControl.Template>
+            <TabItem Header="项目导入" Tag="{StaticResource IconFolder}" ToolTip="翻译需要游戏和词典。字体、作弊和密码工具只需导入游戏。">
                 <v:ImportUserControl/>
             </TabItem>
-
-            <TabItem Header="翻译插件">
+            <TabItem Header="翻译插件" Tag="{StaticResource IconPlugin}" ToolTip="安装运行时翻译插件，在游戏运行时加载词典。" Margin="0,8,0,0">
                 <v:TranslationPluginUserControl/>
             </TabItem>
-
-            <TabItem Header="替换翻译">
+            <TabItem Header="替换翻译" Tag="{StaticResource IconReplace}" ToolTip="将词典中的译文写入游戏数据和插件参数。">
                 <v:TranslateUserControl/>
             </TabItem>
-
-            <TabItem Header="字体">
+            <TabItem Header="游戏字体" Tag="{StaticResource IconFont}" ToolTip="为 RPG Maker MV 游戏更换显示字体。" Margin="0,8,0,0">
                 <v:EditFontUserControl/>
             </TabItem>
-
-            <TabItem Header="作弊">
+            <TabItem Header="作弊菜单" Tag="{StaticResource IconGamepad}" ToolTip="安装 MV 或 MZ 游戏内菜单，调整玩家的地图移动速度。">
                 <v:AddCheatUserControl/>
             </TabItem>
-
-            <TabItem Header="找密码">
+            <TabItem Header="密码查找" Tag="{StaticResource IconKey}" ToolTip="在地图与公共事件中查找可能的密码和相关对话。">
                 <v:SearchPasswordUserControl/>
             </TabItem>
-
-            <TabItem Header="文本编码">
+            <TabItem Header="文本编码" Tag="{StaticResource IconText}" ToolTip="预览、编辑 TXT 文件，并以 UTF-8 覆盖保存。">
                 <v:Utf8UserControl/>
             </TabItem>
-            
-            <TabItem Header="关于">
+            <TabItem Header="关于" Tag="{StaticResource IconInfo}" ToolTip="项目来源、问题反馈与使用帮助。" Margin="0,8,0,0">
                 <v:AboutUserControl/>
             </TabItem>
-
-            <TabControl.Resources>
-                <Style TargetType="TabItem">
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="TabItem">
-                                <Border Name="Border" Background="LightGray" Padding="10,3" CornerRadius="3" Margin="2,0">
-                                    <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter TargetName="Border" Property="Background" Value="CornflowerBlue"/>
-                                        <Setter Property="Foreground" Value="White"/>
-                                    </Trigger>
-                                    <Trigger Property="IsSelected" Value="False">
-                                        <Setter TargetName="Border" Property="Background" Value="LightSteelBlue"/>
-                                        <Setter Property="Foreground" Value="Black"/>
-                                    </Trigger>
-                                    <Trigger Property="IsEnabled" Value="False">
-                                        <Setter Property="Foreground" Value="Gray"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-            </TabControl.Resources>
         </TabControl>
     </Grid>
 </Window>

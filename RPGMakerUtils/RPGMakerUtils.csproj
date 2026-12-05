@@ -170,6 +170,12 @@
     <Compile Include="Models\TranslateTarget.cs" />
     <Compile Include="Resources\BlackWhiteList.cs" />
     <Compile Include="Resources\FileIOUtils.cs" />
+    <Compile Include="Resources\GameBackupLayout.cs" />
+    <Compile Include="Resources\GameBackup.cs" />
+    <Compile Include="Resources\GameFileTransaction.cs" />
+    <Compile Include="Resources\LegacyGameBackup.cs" />
+    <Compile Include="Resources\GameModifications.cs" />
+    <Compile Include="Resources\CheatMovementSpeed.cs" />
     <Compile Include="Resources\RegexUtils.cs" />
     <Compile Include="Resources\RPGMakerMVZTranslator.cs" />
     <Compile Include="Resources\RPGMakerPasswordFinder.cs" />
@@ -219,6 +225,10 @@
       <DependentUpon>MainWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Page Include="Themes\Workspace.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Views\AboutUserControl.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>

@@ -11,11 +11,10 @@ namespace RPGMakerUtils.Converters
     {
         public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
         {
-            if (value is string fileName)
-            {
-                return System.IO.Path.GetFileName(fileName);
-            }
-            return value;
+            var path = value as string;
+            if (string.IsNullOrWhiteSpace(path)) return parameter as string ?? string.Empty;
+            string name = System.IO.Path.GetFileName(path.TrimEnd('\\', '/'));
+            return string.IsNullOrEmpty(name) ? path : name;
         }
         public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
         {
